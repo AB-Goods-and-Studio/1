@@ -1,0 +1,2267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Ocean Guard: Plastic Catcher</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet">
+    <style>
+        /* Custom Game Styles & Animations */
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: #0284c7;
+        }
+
+        h1, h2, .game-font {
+            font-family: 'Fredoka', sans-serif;
+        }
+
+        #gameCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Tactile 3D Arcade Buttons */
+        .btn-arcade {
+            background: linear-gradient(180deg, #10b981 0%, #059669 100%);
+            border: 3px solid #ecfdf5;
+            box-shadow: 0 6px 0 #065f46, 0 12px 20px rgba(0, 0, 0, 0.25);
+            transition: transform 0.1s ease, box-shadow 0.1s ease, filter 0.15s ease;
+        }
+
+        .btn-arcade:hover {
+            filter: brightness(1.06);
+            transform: translateY(-2px);
+            box-shadow: 0 8px 0 #065f46, 0 15px 25px rgba(0, 0, 0, 0.3);
+        }
+
+        .btn-arcade:active {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 #065f46, 0 5px 10px rgba(0, 0, 0, 0.2);
+        }
+
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.92);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 3px solid rgba(255, 255, 255, 0.95);
+            box-shadow: 0 20px 40px rgba(12, 74, 110, 0.25);
+        }
+
+        .hud-pill {
+            background: rgba(255, 255, 255, 0.88);
+            backdrop-filter: blur(8px);
+            border: 2px solid rgba(255, 255, 255, 0.9);
+            box-shadow: 0 4px 12px rgba(2, 132, 199, 0.18);
+        }
+
+        @keyframes floatSlow {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-6px); }
+        }
+
+        .animate-float {
+            animation: floatSlow 3s ease-in-out infinite;
+        }
+
+        @keyframes pulseCombo {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.18); }
+            100% { transform: scale(1); }
+        }
+
+        .combo-pop {
+            animation: pulseCombo 0.25s ease-out;
+        }
+    </style>
+</head>
+<body class="relative w-full h-full">
+
+    <!-- Main Fullscreen Game Canvas -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Top Heads-Up Display (HUD) -->
+    <div id="hud" class="hidden fixed top-0 left-0 right-0 z-20 p-3 sm:p-5 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+        
+        <!-- Left Group: Score & High Score -->
+        <div class="flex items-center gap-2 sm:gap-3">
+            <div class="hud-pill rounded-2xl px-3.5 py-1.5 sm:px-5 sm:py-2 flex flex-col">
+                <span class="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-sky-700">Score</span>
+                <span id="hudScore" class="game-font text-xl sm:text-2xl font-bold text-slate-800 leading-none">0</span>
+            </div>
+
+            <div class="hud-pill rounded-2xl px-3.5 py-1.5 sm:px-4 sm:py-2 flex flex-col">
+                <span class="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-amber-600">Best</span>
+                <span id="hudHighScore" class="game-font text-lg sm:text-xl font-bold text-slate-700 leading-none">0</span>
+            </div>
+
+            <!-- Dynamic Combo Badge -->
+            <div id="comboBadge" class="hidden hud-pill bg-amber-400/95 border-amber-200 rounded-2xl px-3 py-1.5 sm:px-4 sm:py-2 flex flex-col items-center">
+                <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-950">Streak</span>
+                <span id="hudCombo" class="game-font text-lg sm:text-xl font-bold text-amber-950 leading-none">x2</span>
+            </div>
+        </div>
+
+        <!-- Right Group: Ocean Health / Lives & Audio Toggle -->
+        <div class="flex items-center gap-2 sm:gap-3">
+            <!-- Ocean Health Meter -->
+            <div class="hud-pill rounded-2xl px-3.5 py-1.5 sm:px-4 sm:py-2 flex flex-col min-w-[130px] sm:min-w-[175px]">
+                <div class="flex justify-between items-center mb-1">
+                    <span class="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-teal-800">Ocean Purity</span>
+                    <span id="hudLivesText" class="text-xs font-extrabold text-teal-700">5/5</span>
+                </div>
+                <div class="w-full h-2.5 sm:h-3 bg-slate-200 rounded-full overflow-hidden p-0.5">
+                    <div id="oceanHealthBar" class="h-full rounded-full bg-gradient-to-r from-emerald-400 to-cyan-500 transition-all duration-300" style="width: 100%;"></div>
+                </div>
+            </div>
+
+            <!-- Sound Mute Toggle -->
+            <button id="muteBtn" aria-label="Toggle Sound" class="pointer-events-auto hud-pill hover:bg-white active:scale-95 transition rounded-2xl p-2.5 sm:p-3 text-slate-700 flex items-center justify-center">
+                <svg id="iconSoundOn" class="w-5 h-5 sm:w-6 sm:h-6 text-sky-700" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14"/>
+                </svg>
+                <svg id="iconSoundOff" class="hidden w-5 h-5 sm:w-6 sm:h-6 text-rose-500" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6"/>
+                </svg>
+            </button>
+
+            <!-- Leaderboard Trigger Button -->
+            <button id="hudLeaderboardBtn" aria-label="Leaderboard" title="Top Eco-Rangers" class="pointer-events-auto hud-pill hover:bg-white active:scale-95 transition rounded-2xl p-2.5 sm:p-3 text-amber-600 flex items-center justify-center">
+                <span class="text-base sm:text-lg leading-none">🏆</span>
+            </button>
+
+            <!-- Account / Google Sign-In Pill in Top HUD -->
+            <div id="hudAuthContainer" class="pointer-events-auto flex items-center">
+                <button id="hudGoogleSignInBtn" class="hud-pill hover:bg-white active:scale-95 transition rounded-2xl px-3 py-2 sm:px-3.5 sm:py-2.5 flex items-center gap-2 text-xs sm:text-sm font-bold text-slate-700 cursor-pointer">
+                    <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24">
+                        <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/>
+                        <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"/>
+                        <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"/>
+                        <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"/>
+                    </svg>
+                    <span class="hidden sm:inline">Sign in</span>
+                </button>
+
+                <!-- Signed-in User Badge -->
+                <div id="hudUserProfile" class="hidden hud-pill rounded-2xl pl-2 pr-2.5 py-1.5 flex items-center gap-2">
+                    <button id="hudEditProfileBtn" class="flex items-center gap-2 hover:opacity-85 transition text-left cursor-pointer" title="Edit Eco-Ranger Profile">
+                        <span id="hudUserAvatarBadge" class="w-7 h-7 rounded-xl bg-emerald-100 border border-emerald-300 flex items-center justify-center text-sm shadow-xs">♻️</span>
+                        <div class="hidden md:flex flex-col leading-tight">
+                            <span id="hudUserName" class="text-xs font-extrabold text-slate-800 max-w-[95px] truncate">Ranger</span>
+                            <span id="hudUserSkinLabel" class="text-[10px] font-semibold text-emerald-700">Classic Recycle</span>
+                        </div>
+                    </button>
+                    <button id="hudSignOutBtn" title="Sign Out" class="ml-1 p-1 rounded-lg hover:bg-rose-100 text-slate-400 hover:text-rose-600 transition cursor-pointer">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- START SCREEN OVERLAY -->
+    <div id="startScreen" class="fixed inset-0 z-30 flex items-center justify-center p-4 bg-sky-950/30 backdrop-blur-[3px] overflow-y-auto">
+        <div class="glass-panel rounded-3xl max-w-md w-full p-6 sm:p-7 text-center relative overflow-hidden my-auto">
+            <!-- Top Row: Eco Badge & Leaderboard Shortcut -->
+            <div class="flex items-center justify-between gap-2 mb-3">
+                <div class="inline-flex items-center gap-1.5 bg-emerald-100 text-emerald-800 text-xs font-bold uppercase tracking-wider px-3 py-1 rounded-full border border-emerald-200">
+                    <span>♻️</span> Eco-Arcade
+                </div>
+                <div class="flex items-center gap-1.5">
+                    <button id="startQuizBtn" class="inline-flex items-center gap-1 bg-sky-100 hover:bg-sky-200 text-sky-900 text-xs font-bold px-3 py-1 rounded-full border border-sky-300 transition cursor-pointer">
+                        <span>🧠</span> Eco-Quiz
+                    </button>
+                    <button id="startLeaderboardBtn" class="inline-flex items-center gap-1 bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-bold px-3 py-1 rounded-full border border-amber-300 transition cursor-pointer">
+                        <span>🏆</span> Top Rangers
+                    </button>
+                </div>
+            </div>
+
+            <h1 class="game-font text-3xl sm:text-4xl font-bold text-slate-800 tracking-tight mb-2">
+                Ocean Guard:<br>
+                <span class="text-transparent bg-clip-text bg-gradient-to-r from-sky-600 to-emerald-600">Plastic Catcher</span>
+            </h1>
+
+            <p class="text-slate-600 text-xs sm:text-sm mb-4 leading-relaxed">
+                Race rival AI Eco-Bots to intercept single-use plastics before they pollute the ocean!
+            </p>
+
+            <!-- Active Ranger Profile Card -->
+            <div id="startProfileCard" class="bg-white/85 border-2 border-sky-200/90 rounded-2xl p-3 mb-4 flex items-center justify-between gap-3 text-left shadow-xs">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <div id="startProfileIcon" class="w-10 h-10 rounded-xl bg-emerald-100 border border-emerald-300 flex items-center justify-center text-xl shrink-0">
+                        ♻️
+                    </div>
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-1.5">
+                            <span id="startProfileName" class="text-sm font-extrabold text-slate-800 truncate">Guest Ranger</span>
+                            <span id="startProfileAuthTag" class="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-slate-200 text-slate-600">Guest</span>
+                        </div>
+                        <p id="startProfileBio" class="text-[11px] font-medium text-slate-600 truncate">Protecting marine life one bottle at a time!</p>
+                        <p id="startProfilePledge" class="text-[10px] font-bold text-teal-700 truncate">Pledge: Reusable Water Bottle</p>
+                    </div>
+                </div>
+                <button id="startProfileActionBtn" class="shrink-0 text-xs font-bold bg-sky-100 hover:bg-sky-200 text-sky-800 px-2.5 py-1.5 rounded-xl border border-sky-200 transition cursor-pointer">
+                    Customize
+                </button>
+            </div>
+
+            <!-- Item Legend Grid -->
+            <div class="grid grid-cols-3 gap-2 sm:gap-2.5 mb-4 text-left">
+                <div class="bg-sky-50/90 border border-sky-200 rounded-2xl p-2 flex flex-col items-center text-center">
+                    <div class="text-xl mb-0.5 animate-float">🧴</div>
+                    <span class="text-[11px] font-bold text-slate-800">Single-Use</span>
+                    <span class="text-[10px] font-semibold text-emerald-600">+10 pts</span>
+                </div>
+                <div class="bg-amber-50/90 border border-amber-200 rounded-2xl p-2 flex flex-col items-center text-center">
+                    <div class="text-xl mb-0.5 animate-float" style="animation-delay: 0.4s;">🌿</div>
+                    <span class="text-[11px] font-bold text-slate-800">Eco Bonus</span>
+                    <span class="text-[10px] font-semibold text-amber-600">+50 & +1 HP</span>
+                </div>
+                <div class="bg-rose-50/90 border border-rose-200 rounded-2xl p-2 flex flex-col items-center text-center">
+                    <div class="text-xl mb-0.5 animate-float" style="animation-delay: 0.8s;">🔋</div>
+                    <span class="text-[11px] font-bold text-slate-800">Toxic Waste</span>
+                    <span class="text-[10px] font-semibold text-rose-600">Avoid! Stuns</span>
+                </div>
+            </div>
+
+            <!-- Primary CTA -->
+            <button id="startBtn" class="btn-arcade w-full py-3.5 rounded-2xl game-font text-xl sm:text-2xl font-bold text-white tracking-wide cursor-pointer mb-2.5">
+                Start Cleanup
+            </button>
+
+            <!-- Google Sign-In CTA -->
+            <button id="startGoogleSignInBtn" class="w-full py-2.5 px-4 rounded-2xl bg-white hover:bg-slate-50 active:scale-[0.99] border-2 border-slate-200 text-slate-700 font-bold text-xs sm:text-sm flex items-center justify-center gap-2.5 shadow-xs transition cursor-pointer">
+                <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24">
+                    <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/>
+                    <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"/>
+                    <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"/>
+                    <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"/>
+                </svg>
+                <span>Sign in with Google to Save Progress</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- GAME OVER OVERLAY -->
+    <div id="gameOverScreen" class="hidden fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm overflow-y-auto">
+        <div class="glass-panel rounded-3xl max-w-md w-full p-6 sm:p-7 text-center my-auto">
+            <div class="w-14 h-14 mx-auto mb-2 rounded-2xl bg-sky-100 border-2 border-sky-200 flex items-center justify-center text-3xl shadow-inner">
+                🌊
+            </div>
+
+            <h2 class="game-font text-3xl font-bold text-slate-800 mb-1">Ocean Polluted!</h2>
+            <p id="newHighScoreBanner" class="hidden text-xs font-extrabold uppercase tracking-wider text-amber-600 bg-amber-100 border border-amber-300 rounded-full px-3 py-0.5 inline-block mb-2">
+                🏆 New Personal Best!
+            </p>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 my-3.5">
+                <div class="bg-slate-50 border border-slate-200 rounded-2xl p-2.5">
+                    <div class="text-[10px] font-bold uppercase text-slate-400">Score</div>
+                    <div id="finalScore" class="game-font text-xl font-bold text-sky-600">0</div>
+                </div>
+                <div class="bg-slate-50 border border-slate-200 rounded-2xl p-2.5">
+                    <div class="text-[10px] font-bold uppercase text-slate-400">Caught</div>
+                    <div id="finalRecycled" class="game-font text-xl font-bold text-emerald-600">0</div>
+                </div>
+                <div class="bg-slate-50 border border-slate-200 rounded-2xl p-2.5">
+                    <div class="text-[10px] font-bold uppercase text-slate-400">Max Streak</div>
+                    <div id="finalStreak" class="game-font text-xl font-bold text-amber-500">0</div>
+                </div>
+                <div class="bg-emerald-50/80 border border-emerald-200 rounded-2xl p-2.5">
+                    <div class="text-[10px] font-bold uppercase text-emerald-700">Lifetime</div>
+                    <div id="finalLifetimePlastic" class="game-font text-xl font-bold text-emerald-700">0</div>
+                </div>
+            </div>
+
+            <!-- Educational Eco-Fact Box -->
+            <div class="bg-teal-50/95 border border-teal-200 rounded-2xl p-3.5 mb-5 text-left">
+                <div class="flex items-center justify-between gap-1.5 mb-1">
+                    <div class="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-teal-800">
+                        <span>💡</span> Did You Know?
+                    </div>
+                    <span id="cloudSyncStatusBadge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-700 border border-sky-200">
+                        ☁️ Cloud Synced
+                    </span>
+                </div>
+                <p id="ecoFactText" class="text-xs sm:text-sm text-teal-950 leading-relaxed font-medium">
+                    A single plastic water bottle can take up to 450 years to decompose in the ocean, breaking down into harmful microplastics.
+                </p>
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-2.5">
+                <button id="gameOverLeaderboardBtn" class="w-full sm:w-auto px-4 py-3.5 rounded-2xl bg-amber-100 hover:bg-amber-200 border-2 border-amber-300 game-font text-lg font-bold text-amber-900 transition cursor-pointer">
+                    🏆 Ranks
+                </button>
+                <button id="restartBtn" class="btn-arcade flex-1 py-3.5 rounded-2xl game-font text-xl font-bold text-white tracking-wide cursor-pointer">
+                    Play Again
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ECO-RANGER PROFILE SETUP / EDIT MODAL -->
+    <div id="profileModal" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm overflow-y-auto">
+        <div class="glass-panel rounded-3xl max-w-md w-full p-6 sm:p-7 text-left my-auto relative">
+            <div class="flex items-center justify-between mb-4">
+                <div>
+                    <span class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700 bg-emerald-100 px-2.5 py-0.5 rounded-full">Eco-Ranger ID</span>
+                    <h2 class="game-font text-2xl font-bold text-slate-800 mt-1">Customize Your Profile</h2>
+                </div>
+                <button id="closeProfileModalBtn" class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center font-bold cursor-pointer">
+                    ✕
+                </button>
+            </div>
+
+            <!-- Google Account Status Strip -->
+            <div id="profileGoogleStatus" class="mb-4 p-3 rounded-2xl bg-sky-50 border border-sky-200 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <img id="profileGooglePhoto" src="" alt="" class="hidden w-9 h-9 rounded-full border border-sky-300 object-cover">
+                    <div id="profileGoogleFallbackIcon" class="w-9 h-9 rounded-full bg-sky-200 text-sky-800 flex items-center justify-center font-bold text-sm">👤</div>
+                    <div class="min-w-0">
+                        <div id="profileGoogleEmail" class="text-xs font-bold text-slate-800 truncate">Playing as Guest</div>
+                        <div id="profileSyncHint" class="text-[11px] text-slate-500">Sign in with Google to sync across devices</div>
+                    </div>
+                </div>
+                <button id="profileModalGoogleBtn" class="shrink-0 text-xs font-bold bg-white hover:bg-slate-50 text-slate-700 px-3 py-1.5 rounded-xl border border-slate-300 shadow-2xs cursor-pointer">
+                    Google Sign-In
+                </button>
+            </div>
+
+            <!-- Nickname Input -->
+            <div class="mb-3.5">
+                <label for="nicknameInput" class="block text-xs font-extrabold uppercase tracking-wider text-slate-700 mb-1">
+                    Eco-Ranger Nickname
+                </label>
+                <input id="nicknameInput" type="text" maxlength="20" placeholder="e.g., WaveProtector"
+                    class="w-full px-3.5 py-2 rounded-xl bg-white border-2 border-slate-200 focus:border-emerald-500 focus:outline-none text-sm font-bold text-slate-800">
+            </div>
+
+            <!-- Bio Input -->
+            <div class="mb-3.5">
+                <label for="bioInput" class="block text-xs font-extrabold uppercase tracking-wider text-slate-700 mb-1">
+                    Ranger Bio
+                </label>
+                <textarea id="bioInput" rows="2" maxlength="90" placeholder="Share your ocean story or favorite sea creature..."
+                    class="w-full px-3.5 py-2 rounded-xl bg-white border-2 border-slate-200 focus:border-emerald-500 focus:outline-none text-xs font-semibold text-slate-800 resize-none"></textarea>
+            </div>
+
+            <!-- Bin Skin / Avatar Badge Selector -->
+            <div class="mb-3.5">
+                <label class="block text-xs font-extrabold uppercase tracking-wider text-slate-700 mb-1">
+                    Choose Catcher Bin Skin
+                </label>
+                <div id="binSkinGrid" class="grid grid-cols-2 gap-2"></div>
+            </div>
+
+            <!-- Personal Plastic-Free Pledge -->
+            <div class="mb-5">
+                <label for="pledgeSelect" class="block text-xs font-extrabold uppercase tracking-wider text-slate-700 mb-1.5">
+                    Personal Plastic-Free Pledge
+                </label>
+                <select id="pledgeSelect" class="w-full px-3.5 py-2.5 rounded-xl bg-white border-2 border-slate-200 focus:border-emerald-500 focus:outline-none text-sm font-semibold text-slate-800 mb-2">
+                    <option value="Reusable Water Bottle">💧 Carry a Reusable Water Bottle</option>
+                    <option value="No Single-Use Plastic Bags">🛍️ Bring Cloth Shopping Bags</option>
+                    <option value="Zero Single-Use Straws">🥤 Skip Single-Use Plastic Straws</option>
+                    <option value="Refillable Coffee Cup">☕ Use a Refillable Coffee Cup</option>
+                    <option value="Plastic-Free Lunchbox">🍱 Pack Zero-Waste Lunches</option>
+                    <option value="custom">✍️ Write Custom Pledge...</option>
+                </select>
+                <input id="customPledgeInput" type="text" maxlength="45" placeholder="Enter your eco pledge..."
+                    class="hidden w-full px-3.5 py-2 rounded-xl bg-white border-2 border-slate-200 focus:border-emerald-500 focus:outline-none text-xs font-semibold text-slate-800">
+            </div>
+
+            <button id="saveProfileBtn" class="btn-arcade w-full py-3 rounded-2xl game-font text-lg font-bold text-white tracking-wide cursor-pointer">
+                Save Ranger Profile
+            </button>
+        </div>
+    </div>
+
+    <!-- TOP ECO-RANGERS LEADERBOARD MODAL -->
+    <div id="leaderboardModal" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm">
+        <div class="glass-panel rounded-3xl max-w-md w-full p-6 text-left relative">
+            <div class="flex items-center justify-between mb-4">
+                <div class="flex items-center gap-2">
+                    <span class="text-2xl">🏆</span>
+                    <div>
+                        <h2 class="game-font text-2xl font-bold text-slate-800 leading-none">Top Eco-Rangers</h2>
+                        <p class="text-xs text-slate-500 mt-1">Global Ocean Cleanup Leaders</p>
+                    </div>
+                </div>
+                <button id="closeLeaderboardBtn" class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center font-bold cursor-pointer">
+                    ✕
+                </button>
+            </div>
+
+            <div id="leaderboardList" class="space-y-2 max-h-[320px] overflow-y-auto pr-1">
+                <div class="text-center py-8 text-sm text-slate-500 font-medium">Loading rankings...</div>
+            </div>
+
+            <div class="mt-4 pt-3 border-t border-slate-200/80 flex items-center justify-between text-xs text-slate-500">
+                <span>☁️ Compete against live & AI Eco-Rangers!</span>
+                <button id="closeLeaderboardFooterBtn" class="font-bold text-sky-700 hover:underline cursor-pointer">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ECO-QUIZ MODAL -->
+    <div id="quizModal" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm overflow-y-auto">
+        <div class="glass-panel rounded-3xl max-w-md w-full p-6 sm:p-7 text-left my-auto relative">
+            <div class="flex items-center justify-between mb-3">
+                <div class="flex items-center gap-2">
+                    <span class="text-2xl">🧠</span>
+                    <div>
+                        <h2 class="game-font text-2xl font-bold text-slate-800 leading-none">Ocean Eco-Quiz</h2>
+                        <p id="quizProgressLabel" class="text-xs text-slate-500 mt-1">Question 1 of 5</p>
+                    </div>
+                </div>
+                <button id="closeQuizModalBtn" class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center font-bold cursor-pointer">
+                    ✕
+                </button>
+            </div>
+
+            <div id="quizQuestionContainer">
+                <div class="p-4 rounded-2xl bg-sky-50/90 border border-sky-200 mb-4">
+                    <p id="quizQuestionText" class="text-sm sm:text-base font-bold text-slate-800 leading-snug"></p>
+                </div>
+                <div id="quizOptionsList" class="space-y-2.5 mb-4"></div>
+                <div id="quizFeedbackBox" class="hidden p-3 rounded-2xl text-xs font-semibold mb-4"></div>
+                <button id="nextQuizQuestionBtn" class="hidden btn-arcade w-full py-3 rounded-2xl game-font text-lg font-bold text-white cursor-pointer">
+                    Next Question
+                </button>
+            </div>
+
+            <div id="quizSummaryContainer" class="hidden text-center py-2">
+                <div class="text-4xl mb-2">🌟</div>
+                <h3 class="game-font text-2xl font-bold text-slate-800 mb-1">Quiz Complete!</h3>
+                <p id="quizFinalScoreText" class="text-sm font-bold text-emerald-700 mb-3">You scored 5/5 (+250 Bonus Pts!)</p>
+                <p class="text-xs text-slate-600 mb-5">Your bonus eco-knowledge points have been added to your personal best!</p>
+                <button id="finishQuizBtn" class="btn-arcade w-full py-3 rounded-2xl game-font text-lg font-bold text-white cursor-pointer">
+                    Back to Ocean Guard
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- COOKIE PREFERENCES MODAL (Opened only when user clicks Cookie Settings) -->
+    <div id="cookieModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-sm">
+        <div class="glass-panel rounded-3xl max-w-md w-full p-6 text-left">
+            <div class="flex items-center justify-between mb-3">
+                <h3 class="game-font text-xl font-bold text-slate-800 flex items-center gap-2">
+                    <span>🍪</span> Cookie & Storage Settings
+                </h3>
+                <button id="closeCookieModalBtn" class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center font-bold cursor-pointer">✕</button>
+            </div>
+            <p class="text-xs text-slate-600 mb-4 leading-relaxed">
+                Customize how Ocean Guard stores your profile, bio, and scores.
+            </p>
+
+            <div class="space-y-3 mb-5">
+                <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
+                    <div>
+                        <div class="text-xs font-extrabold text-slate-800">Essential Session & Security</div>
+                        <div class="text-[11px] text-slate-500">Required for Google Authentication and session stability.</div>
+                    </div>
+                    <span class="text-[11px] font-bold uppercase text-emerald-700 bg-emerald-100 px-2.5 py-1 rounded-lg shrink-0">Always Active</span>
+                </div>
+
+                <label class="p-3 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3 cursor-pointer">
+                    <div>
+                        <div class="text-xs font-extrabold text-slate-800">Profile, Bio & Bin Preferences</div>
+                        <div class="text-[11px] text-slate-500">Saves your nickname, ranger bio, catcher bin skin, and pledge.</div>
+                    </div>
+                    <input id="togglePrefCookies" type="checkbox" checked class="w-5 h-5 accent-emerald-600 rounded cursor-pointer shrink-0">
+                </label>
+
+                <label class="p-3 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3 cursor-pointer">
+                    <div>
+                        <div class="text-xs font-extrabold text-slate-800">Gameplay Stats & Leaderboard Sync</div>
+                        <div class="text-[11px] text-slate-500">Stores your personal best score and lifetime plastic recycled count.</div>
+                    </div>
+                    <input id="toggleStatsCookies" type="checkbox" checked class="w-5 h-5 accent-emerald-600 rounded cursor-pointer shrink-0">
+                </label>
+            </div>
+
+            <div class="flex items-center justify-end gap-2">
+                <button id="saveCookiePrefsBtn" class="px-4 py-2 rounded-xl text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 transition cursor-pointer">
+                    Save Choices
+                </button>
+                <button id="modalAcceptAllCookiesBtn" class="px-4 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm transition cursor-pointer">
+                    Accept All
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Subtle Corner Cookie Settings Trigger -->
+    <button id="reopenCookieSettingsBtn" title="Cookie Settings" class="fixed bottom-3 left-3 z-20 hud-pill hover:bg-white active:scale-95 transition rounded-full px-3 py-1.5 text-[11px] font-bold text-slate-600 flex items-center gap-1.5 cursor-pointer">
+        <span>🍪</span>
+        <span class="hidden sm:inline">Cookie Settings</span>
+    </button>
+
+    <!-- Toast Notification Banner -->
+    <div id="toastBanner" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-slate-900/90 text-white text-xs font-bold px-4 py-2.5 rounded-2xl shadow-lg border border-white/15 transition-all">
+        Saved!
+    </div>
+
+    <!-- SANDBOX / LOCAL GOOGLE ACCOUNT PICKER FALLBACK MODAL -->
+    <div id="localGoogleSignInModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-sm">
+        <div class="glass-panel rounded-3xl max-w-sm w-full p-6 text-left">
+            <div class="flex items-center justify-between mb-3">
+                <div class="flex items-center gap-2">
+                    <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24">
+                        <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/>
+                        <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"/>
+                        <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"/>
+                        <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"/>
+                    </svg>
+                    <h3 class="game-font text-lg font-bold text-slate-800">Sign in with Google</h3>
+                </div>
+                <button id="closeLocalGoogleModalBtn" class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center font-bold cursor-pointer">✕</button>
+            </div>
+            <p class="text-xs text-slate-600 mb-4">
+                Enter your Google account details to create your Eco-Ranger profile and sync your ocean cleanup stats.
+            </p>
+            <div class="space-y-3 mb-4">
+                <div>
+                    <label class="block text-[11px] font-bold uppercase text-slate-600 mb-1">Display Name</label>
+                    <input id="localGoogleNameInput" type="text" maxlength="24" placeholder="Alex Rivera"
+                        class="w-full px-3 py-2 rounded-xl bg-white border-2 border-slate-200 focus:border-sky-500 focus:outline-none text-sm font-bold text-slate-800">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-bold uppercase text-slate-600 mb-1">Google Email</label>
+                    <input id="localGoogleEmailInput" type="email" maxlength="40" placeholder="alex.ranger@gmail.com"
+                        class="w-full px-3 py-2 rounded-xl bg-white border-2 border-slate-200 focus:border-sky-500 focus:outline-none text-sm font-semibold text-slate-800">
+                </div>
+            </div>
+            <button id="confirmLocalGoogleSignInBtn" class="btn-arcade w-full py-2.5 rounded-2xl game-font text-base font-bold text-white cursor-pointer">
+                Continue to Eco-Ranger Setup
+            </button>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import {
+            getAuth,
+            GoogleAuthProvider,
+            signInWithPopup,
+            signInAnonymously,
+            signInWithCustomToken,
+            signOut,
+            onAuthStateChanged
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import {
+            getFirestore,
+            doc,
+            getDoc,
+            setDoc,
+            collection,
+            onSnapshot
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // =========================================================================
+        // 1. COOKIE CONSENT & STORAGE HELPERS
+        // =========================================================================
+        const COOKIE_CONSENT_KEY = 'og_cookie_consent_v1';
+        const LOCAL_PROFILE_KEY = 'og_ranger_profile_v1';
+        const LOCAL_AUTH_KEY = 'og_local_google_user_v1';
+        const LOCAL_LEADERBOARD_KEY = 'og_cloud_leaderboard_cache_v1';
+
+        let cookieConsent = {
+            decided: false,
+            essential: true,
+            preferences: true,
+            stats: true
+        };
+
+        function readCookie(name) {
+            const prefix = name + '=';
+            const parts = document.cookie.split(';');
+            for (let i = 0; i < parts.length; i++) {
+                const c = parts[i].trim();
+                if (c.indexOf(prefix) === 0) {
+                    try {
+                        return decodeURIComponent(c.substring(prefix.length));
+                    } catch (e) {
+                        return c.substring(prefix.length);
+                    }
+                }
+            }
+            return null;
+        }
+
+        function writeCookie(name, value, days) {
+            const date = new Date();
+            date.setTime(date.getTime() + (days * 24 * 60 * 60 * 1000));
+            document.cookie = `${name}=${encodeURIComponent(value)};expires=${date.toUTCString()};path=/;SameSite=Lax`;
+        }
+
+        function loadCookieConsent() {
+            const raw = readCookie(COOKIE_CONSENT_KEY);
+            if (raw) {
+                try {
+                    const parsed = JSON.parse(raw);
+                    cookieConsent = {
+                        decided: true,
+                        essential: true,
+                        preferences: parsed.preferences !== false,
+                        stats: parsed.stats !== false
+                    };
+                } catch (e) {
+                    cookieConsent.decided = true;
+                }
+            }
+            const prefToggle = document.getElementById('togglePrefCookies');
+            const statsToggle = document.getElementById('toggleStatsCookies');
+            if (prefToggle) prefToggle.checked = cookieConsent.preferences;
+            if (statsToggle) statsToggle.checked = cookieConsent.stats;
+        }
+
+        function saveCookieConsent(preferences, stats) {
+            cookieConsent = {
+                decided: true,
+                essential: true,
+                preferences: Boolean(preferences),
+                stats: Boolean(stats)
+            };
+            writeCookie(COOKIE_CONSENT_KEY, JSON.stringify(cookieConsent), 180);
+            document.getElementById('cookieModal')?.classList.add('hidden');
+            showToast('Cookie preferences saved');
+            persistRangerProfile();
+        }
+
+        function showToast(msg) {
+            const banner = document.getElementById('toastBanner');
+            if (!banner) return;
+            banner.textContent = msg;
+            banner.classList.remove('hidden');
+            clearTimeout(banner._hideTimer);
+            banner._hideTimer = setTimeout(() => {
+                banner.classList.add('hidden');
+            }, 2400);
+        }
+
+        // =========================================================================
+        // 2. ECO-RANGER PROFILE, BIN SKINS & CLOUD STATE
+        // =========================================================================
+        const BIN_SKINS = [
+            { id: 'classic', name: 'Classic Recycle', icon: '♻️', bodyTop: '#10b981', bodyBot: '#047857', rim: '#ecfdf5', accent: '#34d399' },
+            { id: 'ocean', name: 'Ocean Defender', icon: '🐬', bodyTop: '#0284c7', bodyBot: '#0369a1', rim: '#e0f2fe', accent: '#38bdf8' },
+            { id: 'solar', name: 'Solar Turtle', icon: '🐢', bodyTop: '#f59e0b', bodyBot: '#b45309', rim: '#fef3c7', accent: '#fbbf24' },
+            { id: 'coral', name: 'Coral Guardian', icon: '🪸', bodyTop: '#f43f5e', bodyBot: '#be123c', rim: '#ffe4e6', accent: '#fb7185' }
+        ];
+
+        let rangerProfile = {
+            uid: '',
+            nickname: 'Guest Ranger',
+            bio: 'Protecting marine life one bottle at a time!',
+            email: '',
+            photoURL: '',
+            isGoogleUser: false,
+            skinId: 'classic',
+            pledge: 'Reusable Water Bottle',
+            highScore: 0,
+            lifetimePlastic: 0
+        };
+
+        const BOT_PROFILES = [
+            { uid: 'bot_coral_aria', nickname: 'AriaBot 🤖', bio: 'Reef patrol AI scanning the tides.', skinId: 'coral', pledge: 'Zero Single-Use Straws', highScore: 620, lifetimePlastic: 48, isBot: true },
+            { uid: 'bot_wave_kai', nickname: 'KaiDrift 🤖', bio: 'Solar-powered ocean cleanup bot.', skinId: 'solar', pledge: 'Reusable Water Bottle', highScore: 410, lifetimePlastic: 33, isBot: true },
+            { uid: 'bot_deep_finn', nickname: 'FinnSonar 🤖', bio: 'Deep-sea plastic tracker v2.4.', skinId: 'ocean', pledge: 'No Single-Use Plastic Bags', highScore: 240, lifetimePlastic: 19, isBot: true }
+        ];
+
+        let leaderboardEntries = [];
+        let db = null;
+        let auth = null;
+        let currentFirebaseUser = null;
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'ocean-guard-plastic-catcher';
+
+        function getActiveSkin() {
+            return BIN_SKINS.find(s => s.id === rangerProfile.skinId) || BIN_SKINS[0];
+        }
+
+        function loadLocalProfileFromCookies() {
+            const savedProfileRaw = readCookie(LOCAL_PROFILE_KEY);
+            if (savedProfileRaw) {
+                try {
+                    const p = JSON.parse(savedProfileRaw);
+                    if (p.nickname) rangerProfile.nickname = p.nickname;
+                    if (p.bio) rangerProfile.bio = p.bio;
+                    if (p.skinId) rangerProfile.skinId = p.skinId;
+                    if (p.pledge) rangerProfile.pledge = p.pledge;
+                    if (typeof p.highScore === 'number') rangerProfile.highScore = p.highScore;
+                    if (typeof p.lifetimePlastic === 'number') rangerProfile.lifetimePlastic = p.lifetimePlastic;
+                } catch (e) {}
+            }
+
+            const savedAuthRaw = readCookie(LOCAL_AUTH_KEY);
+            if (savedAuthRaw) {
+                try {
+                    const a = JSON.parse(savedAuthRaw);
+                    if (a && a.isGoogleUser) {
+                        rangerProfile.isGoogleUser = true;
+                        rangerProfile.email = a.email || '';
+                        rangerProfile.uid = a.uid || rangerProfile.uid;
+                        if (a.nickname && rangerProfile.nickname === 'Guest Ranger') {
+                            rangerProfile.nickname = a.nickname;
+                        }
+                    }
+                } catch (e) {}
+            }
+        }
+
+        function refreshProfileUI() {
+            const skin = getActiveSkin();
+
+            // HUD High Score & Final Stats
+            const hudBest = document.getElementById('hudHighScore');
+            if (hudBest) hudBest.textContent = rangerProfile.highScore.toLocaleString();
+
+            const finalLifetime = document.getElementById('finalLifetimePlastic');
+            if (finalLifetime) finalLifetime.textContent = rangerProfile.lifetimePlastic.toLocaleString();
+
+            // Start Screen Profile Card
+            const startIcon = document.getElementById('startProfileIcon');
+            const startName = document.getElementById('startProfileName');
+            const startTag = document.getElementById('startProfileAuthTag');
+            const startBio = document.getElementById('startProfileBio');
+            const startPledge = document.getElementById('startProfilePledge');
+            const startGoogleBtn = document.getElementById('startGoogleSignInBtn');
+
+            if (startIcon) startIcon.textContent = skin.icon;
+            if (startName) startName.textContent = rangerProfile.nickname;
+            if (startBio) startBio.textContent = rangerProfile.bio || 'Protecting marine life one bottle at a time!';
+            if (startPledge) startPledge.textContent = `Pledge: ${rangerProfile.pledge}`;
+
+            if (startTag) {
+                if (rangerProfile.isGoogleUser) {
+                    startTag.textContent = 'Google Synced';
+                    startTag.className = 'text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-200';
+                } else {
+                    startTag.textContent = 'Guest';
+                    startTag.className = 'text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-slate-200 text-slate-600';
+                }
+            }
+
+            if (startGoogleBtn) {
+                if (rangerProfile.isGoogleUser) {
+                    startGoogleBtn.classList.add('hidden');
+                } else {
+                    startGoogleBtn.classList.remove('hidden');
+                }
+            }
+
+            // HUD Top-Right Auth Pill
+            const hudSignInBtn = document.getElementById('hudGoogleSignInBtn');
+            const hudUserProfile = document.getElementById('hudUserProfile');
+            const hudAvatar = document.getElementById('hudUserAvatarBadge');
+            const hudName = document.getElementById('hudUserName');
+            const hudSkinLabel = document.getElementById('hudUserSkinLabel');
+
+            if (rangerProfile.isGoogleUser) {
+                hudSignInBtn?.classList.add('hidden');
+                hudUserProfile?.classList.remove('hidden');
+                if (hudAvatar) hudAvatar.textContent = skin.icon;
+                if (hudName) hudName.textContent = rangerProfile.nickname;
+                if (hudSkinLabel) hudSkinLabel.textContent = skin.name;
+            } else {
+                hudSignInBtn?.classList.remove('hidden');
+                hudUserProfile?.classList.add('hidden');
+            }
+
+            // Profile Modal Status Strip
+            const profileEmail = document.getElementById('profileGoogleEmail');
+            const profileHint = document.getElementById('profileSyncHint');
+            const profileGoogleBtn = document.getElementById('profileModalGoogleBtn');
+            const profilePhoto = document.getElementById('profileGooglePhoto');
+            const profileFallback = document.getElementById('profileGoogleFallbackIcon');
+
+            if (rangerProfile.isGoogleUser) {
+                if (profileEmail) profileEmail.textContent = rangerProfile.email || rangerProfile.nickname;
+                if (profileHint) profileHint.textContent = 'Cloud high-score & profile sync active';
+                if (profileGoogleBtn) profileGoogleBtn.textContent = 'Sign Out';
+                if (rangerProfile.photoURL && profilePhoto) {
+                    profilePhoto.src = rangerProfile.photoURL;
+                    profilePhoto.classList.remove('hidden');
+                    profileFallback?.classList.add('hidden');
+                } else {
+                    profilePhoto?.classList.add('hidden');
+                    profileFallback?.classList.remove('hidden');
+                }
+            } else {
+                if (profileEmail) profileEmail.textContent = 'Playing as Guest';
+                if (profileHint) profileHint.textContent = 'Sign in with Google to sync across devices';
+                if (profileGoogleBtn) profileGoogleBtn.textContent = 'Google Sign-In';
+                profilePhoto?.classList.add('hidden');
+                profileFallback?.classList.remove('hidden');
+            }
+        }
+
+        function renderBinSkinSelector(selectedSkinId) {
+            const grid = document.getElementById('binSkinGrid');
+            if (!grid) return;
+            grid.innerHTML = '';
+            BIN_SKINS.forEach(skin => {
+                const isSelected = skin.id === selectedSkinId;
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = `p-2.5 rounded-2xl border-2 flex items-center gap-2.5 text-left transition cursor-pointer ${
+                    isSelected
+                        ? 'border-emerald-500 bg-emerald-50/90 shadow-xs'
+                        : 'border-slate-200 bg-white hover:border-sky-300'
+                }`;
+                btn.innerHTML = `
+                    <span class="w-8 h-8 rounded-xl flex items-center justify-center text-lg shrink-0" style="background:${skin.bodyTop}22; border:1px solid ${skin.bodyTop}">${skin.icon}</span>
+                    <div class="min-w-0">
+                        <div class="text-xs font-extrabold text-slate-800 truncate">${skin.name}</div>
+                        <div class="w-10 h-1.5 rounded-full mt-1" style="background:linear-gradient(90deg, ${skin.bodyTop}, ${skin.bodyBot})"></div>
+                    </div>
+                `;
+                btn.addEventListener('click', () => {
+                    grid.dataset.selectedSkin = skin.id;
+                    renderBinSkinSelector(skin.id);
+                });
+                grid.appendChild(btn);
+            });
+            grid.dataset.selectedSkin = selectedSkinId;
+        }
+
+        function openProfileModal() {
+            const modal = document.getElementById('profileModal');
+            if (!modal) return;
+            document.getElementById('nicknameInput').value = rangerProfile.nickname;
+            document.getElementById('bioInput').value = rangerProfile.bio || '';
+            renderBinSkinSelector(rangerProfile.skinId);
+
+            const pledgeSelect = document.getElementById('pledgeSelect');
+            const customInput = document.getElementById('customPledgeInput');
+            const options = Array.from(pledgeSelect.options).map(o => o.value);
+            if (options.includes(rangerProfile.pledge) && rangerProfile.pledge !== 'custom') {
+                pledgeSelect.value = rangerProfile.pledge;
+                customInput.classList.add('hidden');
+            } else {
+                pledgeSelect.value = 'custom';
+                customInput.value = rangerProfile.pledge;
+                customInput.classList.remove('hidden');
+            }
+
+            refreshProfileUI();
+            modal.classList.remove('hidden');
+        }
+
+        // =========================================================================
+        // 3. FIREBASE AUTHENTICATION & CLOUD FIRESTORE PERSISTENCE
+        // =========================================================================
+        async function initCloudServices() {
+            try {
+                if (typeof __firebase_config === 'undefined' || !__firebase_config) {
+                    renderLeaderboard();
+                    return;
+                }
+                const firebaseConfig = JSON.parse(__firebase_config);
+                const app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else if (!auth.currentUser) {
+                    await signInAnonymously(auth);
+                }
+
+                onAuthStateChanged(auth, async (user) => {
+                    currentFirebaseUser = user;
+                    if (user) {
+                        if (!user.isAnonymous) {
+                            rangerProfile.isGoogleUser = true;
+                            rangerProfile.email = user.email || '';
+                            rangerProfile.photoURL = user.photoURL || '';
+                            rangerProfile.uid = user.uid;
+                        } else if (!rangerProfile.uid) {
+                            rangerProfile.uid = user.uid;
+                        }
+                        await loadCloudProfile(user);
+                    }
+                    subscribeLeaderboard();
+                });
+            } catch (err) {
+                console.warn('Cloud initialization fallback:', err);
+                renderLeaderboard();
+            }
+        }
+
+        async function triggerGoogleSignIn() {
+            if (auth) {
+                try {
+                    const provider = new GoogleAuthProvider();
+                    const result = await signInWithPopup(auth, provider);
+                    const user = result.user;
+                    rangerProfile.isGoogleUser = true;
+                    rangerProfile.uid = user.uid;
+                    rangerProfile.email = user.email || '';
+                    rangerProfile.photoURL = user.photoURL || '';
+                    if (user.displayName && rangerProfile.nickname === 'Guest Ranger') {
+                        rangerProfile.nickname = user.displayName;
+                    }
+                    writeCookie(LOCAL_AUTH_KEY, JSON.stringify({
+                        isGoogleUser: true,
+                        uid: rangerProfile.uid,
+                        email: rangerProfile.email,
+                        nickname: rangerProfile.nickname
+                    }), 180);
+                    refreshProfileUI();
+                    await loadCloudProfile(user);
+                    await persistRangerProfile();
+                    showToast(`Welcome, ${rangerProfile.nickname}!`);
+                    return;
+                } catch (err) {
+                    // Fallback to sandbox Google Sign-In picker if popup is blocked or domain restricted
+                    console.info('Using sandbox Google Sign-In modal:', err?.code || err);
+                }
+            }
+
+            // Open sandbox Google Sign-In modal
+            const localModal = document.getElementById('localGoogleSignInModal');
+            if (localModal) {
+                document.getElementById('localGoogleNameInput').value =
+                    rangerProfile.nickname !== 'Guest Ranger' ? rangerProfile.nickname : '';
+                document.getElementById('localGoogleEmailInput').value = rangerProfile.email || '';
+                localModal.classList.remove('hidden');
+            }
+        }
+
+        async function handleSignOut() {
+            rangerProfile.isGoogleUser = false;
+            rangerProfile.email = '';
+            rangerProfile.photoURL = '';
+            rangerProfile.nickname = 'Guest Ranger';
+            writeCookie(LOCAL_AUTH_KEY, '', -1);
+
+            if (auth) {
+                try {
+                    await signOut(auth);
+                    await signInAnonymously(auth);
+                } catch (e) {}
+            }
+            refreshProfileUI();
+            showToast('Signed out');
+        }
+
+        async function persistRangerProfile() {
+            const syncBadge = document.getElementById('cloudSyncStatusBadge');
+            if (syncBadge) {
+                syncBadge.textContent = '☁️ Syncing...';
+                syncBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200';
+            }
+
+            // Save locally respecting cookie consent
+            try {
+                const payload = {};
+                if (cookieConsent.preferences) {
+                    payload.nickname = rangerProfile.nickname;
+                    payload.bio = rangerProfile.bio;
+                    payload.skinId = rangerProfile.skinId;
+                    payload.pledge = rangerProfile.pledge;
+                }
+                if (cookieConsent.stats) {
+                    payload.highScore = rangerProfile.highScore;
+                    payload.lifetimePlastic = rangerProfile.lifetimePlastic;
+                }
+                writeCookie(LOCAL_PROFILE_KEY, JSON.stringify(payload), 180);
+            } catch (e) {}
+
+            // Save to Firestore Cloud for all authenticated users (both Google OAuth and Anonymous/Sandbox Google Sign-In)
+            if (db && currentFirebaseUser) {
+                try {
+                    const cloudUid = currentFirebaseUser.uid;
+                    const profileKey = rangerProfile.uid || cloudUid;
+                    const userDocRef = doc(db, 'artifacts', appId, 'users', cloudUid, 'profile', 'main');
+                    await setDoc(userDocRef, {
+                        rangerId: profileKey,
+                        nickname: rangerProfile.nickname,
+                        bio: rangerProfile.bio,
+                        skinId: rangerProfile.skinId,
+                        pledge: rangerProfile.pledge,
+                        email: rangerProfile.email || '',
+                        isGoogleUser: rangerProfile.isGoogleUser,
+                        highScore: rangerProfile.highScore,
+                        lifetimePlastic: rangerProfile.lifetimePlastic,
+                        updatedAt: Date.now()
+                    }, { merge: true });
+
+                    if (cookieConsent.stats && rangerProfile.highScore > 0) {
+                        const publicRef = doc(db, 'artifacts', appId, 'public', 'data', 'leaderboard', profileKey);
+                        await setDoc(publicRef, {
+                            uid: profileKey,
+                            cloudUid,
+                            nickname: rangerProfile.nickname,
+                            bio: rangerProfile.bio,
+                            skinId: rangerProfile.skinId,
+                            pledge: rangerProfile.pledge,
+                            highScore: rangerProfile.highScore,
+                            lifetimePlastic: rangerProfile.lifetimePlastic,
+                            updatedAt: Date.now()
+                        }, { merge: true });
+                    }
+
+                    if (syncBadge) {
+                        syncBadge.textContent = '☁️ Saved to Cloud';
+                        syncBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200';
+                    }
+                } catch (err) {
+                    console.warn('Cloud sync skipped:', err);
+                    if (syncBadge) {
+                        syncBadge.textContent = '☁️ Offline Cache';
+                        syncBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200';
+                    }
+                }
+            } else if (syncBadge) {
+                syncBadge.textContent = '☁️ Ready';
+                syncBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-700 border border-sky-200';
+            }
+        }
+
+        async function loadCloudProfile(user) {
+            if (!db || !user) return;
+            try {
+                const userDocRef = doc(db, 'artifacts', appId, 'users', user.uid, 'profile', 'main');
+                const snap = await getDoc(userDocRef);
+                if (snap.exists()) {
+                    const d = snap.data();
+                    if (d.nickname && (rangerProfile.nickname === 'Guest Ranger' || !user.isAnonymous)) {
+                        rangerProfile.nickname = d.nickname;
+                    }
+                    if (d.bio) rangerProfile.bio = d.bio;
+                    if (d.skinId) rangerProfile.skinId = d.skinId;
+                    if (d.pledge) rangerProfile.pledge = d.pledge;
+                    rangerProfile.highScore = Math.max(rangerProfile.highScore, Number(d.highScore) || 0);
+                    rangerProfile.lifetimePlastic = Math.max(rangerProfile.lifetimePlastic, Number(d.lifetimePlastic) || 0);
+                    refreshProfileUI();
+                } else if (!user.isAnonymous) {
+                    rangerProfile.nickname = user.displayName || 'Eco Ranger';
+                    refreshProfileUI();
+                    openProfileModal();
+                }
+            } catch (err) {
+                console.warn('Could not load cloud profile:', err);
+            }
+        }
+
+        function subscribeLeaderboard() {
+            if (!db) {
+                renderLeaderboard();
+                return;
+            }
+            try {
+                const colRef = collection(db, 'artifacts', appId, 'public', 'data', 'leaderboard');
+                onSnapshot(colRef, (snapshot) => {
+                    const list = [];
+                    snapshot.forEach((docSnap) => {
+                        const data = docSnap.data();
+                        if (data && typeof data.highScore === 'number') {
+                            list.push(data);
+                        }
+                    });
+                    list.sort((a, b) => (b.highScore || 0) - (a.highScore || 0));
+                    leaderboardEntries = list.slice(0, 20);
+                    renderLeaderboard();
+                }, (err) => {
+                    console.warn('Leaderboard snapshot error:', err);
+                    renderLeaderboard();
+                });
+            } catch (e) {
+                renderLeaderboard();
+            }
+        }
+
+        function renderLeaderboard() {
+            const container = document.getElementById('leaderboardList');
+            if (!container) return;
+
+            const combined = [...leaderboardEntries, ...BOT_PROFILES];
+            const myId = rangerProfile.uid || (currentFirebaseUser && currentFirebaseUser.uid) || 'local_player';
+            if (rangerProfile.highScore > 0 && !combined.some(e => e.uid === myId)) {
+                combined.push({
+                    uid: myId,
+                    nickname: rangerProfile.nickname,
+                    bio: rangerProfile.bio,
+                    skinId: rangerProfile.skinId,
+                    pledge: rangerProfile.pledge,
+                    highScore: rangerProfile.highScore,
+                    lifetimePlastic: rangerProfile.lifetimePlastic
+                });
+            }
+            combined.sort((a, b) => (b.highScore || 0) - (a.highScore || 0));
+
+            container.innerHTML = '';
+            combined.slice(0, 15).forEach((entry, idx) => {
+                const skin = BIN_SKINS.find(s => s.id === entry.skinId) || BIN_SKINS[0];
+                const isMe = entry.uid === myId;
+                const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`;
+                const row = document.createElement('div');
+                row.className = `p-3 rounded-2xl border flex items-center justify-between gap-3 ${
+                    isMe ? 'bg-emerald-50/90 border-emerald-300' : 'bg-white/90 border-slate-200'
+                }`;
+                row.innerHTML = `
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <span class="w-7 text-center font-extrabold text-sm text-slate-700 shrink-0">${medal}</span>
+                        <span class="w-8 h-8 rounded-xl bg-sky-100 border border-sky-200 flex items-center justify-center text-base shrink-0">${skin.icon}</span>
+                        <div class="min-w-0">
+                            <div class="text-xs font-extrabold text-slate-800 truncate flex items-center gap-1.5">
+                                <span>${escapeHtml(entry.nickname || 'Eco Ranger')}</span>
+                                ${isMe ? '<span class="text-[9px] uppercase px-1.5 py-0.2 rounded bg-emerald-600 text-white">You</span>' : ''}
+                                ${entry.isBot ? '<span class="text-[9px] uppercase px-1.5 py-0.2 rounded bg-sky-100 text-sky-700 border border-sky-200">BOT</span>' : ''}
+                            </div>
+                            <div class="text-[10px] text-slate-600 truncate">${escapeHtml(entry.bio || entry.pledge || 'Ocean Defender')}</div>
+                        </div>
+                    </div>
+                    <div class="text-right shrink-0">
+                        <div class="game-font text-base font-bold text-sky-700 leading-none">${(entry.highScore || 0).toLocaleString()}</div>
+                        <div class="text-[10px] font-semibold text-emerald-600 mt-0.5">${(entry.lifetimePlastic || 0).toLocaleString()} caught</div>
+                    </div>
+                `;
+                container.appendChild(row);
+            });
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        // =========================================================================
+        // 4. WEB AUDIO SYNTHESIZER (No external audio URLs required)
+        // =========================================================================
+        class SoundFX {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+            }
+
+            ensureContext() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) this.ctx = new AudioCtx();
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            playCatch(combo = 1) {
+                if (this.muted) return;
+                this.ensureContext();
+                if (!this.ctx) return;
+
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                const baseFreq = 420 + Math.min(combo, 12) * 38;
+
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(baseFreq, now);
+                osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.45, now + 0.12);
+
+                gain.gain.setValueAtTime(0.16, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.15);
+            }
+
+            playBonus() {
+                if (this.muted) return;
+                this.ensureContext();
+                if (!this.ctx) return;
+
+                const notes = [523.25, 659.25, 783.99, 1046.5];
+                notes.forEach((freq, idx) => {
+                    const now = this.ctx.currentTime + idx * 0.055;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(freq, now);
+                    gain.gain.setValueAtTime(0.15, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.19);
+                });
+            }
+
+            playSplash() {
+                if (this.muted) return;
+                this.ensureContext();
+                if (!this.ctx) return;
+
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(210, now);
+                osc.frequency.exponentialRampToValueAtTime(75, now + 0.22);
+
+                gain.gain.setValueAtTime(0.14, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.25);
+            }
+
+            playStun() {
+                if (this.muted) return;
+                this.ensureContext();
+                if (!this.ctx) return;
+
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(160, now);
+                osc.frequency.linearRampToValueAtTime(90, now + 0.28);
+
+                gain.gain.setValueAtTime(0.15, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.31);
+            }
+        }
+
+        const sfx = new SoundFX();
+
+        // =========================================================================
+        // 5. GAME ENGINE & CANVAS RENDERING
+        // =========================================================================
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        let width = window.innerWidth;
+        let height = window.innerHeight;
+
+        function resizeCanvas() {
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = width;
+            canvas.height = height;
+            player.y = height - Math.max(76, height * 0.12);
+            player.width = Math.max(88, Math.min(126, width * 0.14));
+            player.height = Math.round(player.width * 0.72);
+            player.x = Math.max(player.width / 2 + 12, Math.min(width - player.width / 2 - 12, player.x));
+        }
+
+        const ECO_FACTS = [
+            "A single plastic water bottle can take up to 450 years to decompose in the ocean, breaking down into harmful microplastics.",
+            "Over 8 million metric tons of plastic enter our oceans every year—equivalent to dumping a garbage truck of plastic every minute.",
+            "Switching to a reusable water bottle saves an average of 156 single-use plastic bottles per person each year.",
+            "Plastic shopping bags are used for an average of just 12 minutes, yet can persist in marine ecosystems for centuries.",
+            "Over 100,000 marine animals are affected by plastic entanglement and ingestion annually. Every piece caught helps!"
+        ];
+
+        const PLASTIC_TYPES = [
+            { id: 'bottle', label: 'Water Bottle', points: 10, color: '#38bdf8' },
+            { id: 'bag', label: 'Plastic Bag', points: 10, color: '#f8fafc' },
+            { id: 'cup', label: 'Iced Cup', points: 15, color: '#a7f3d0' },
+            { id: 'straw', label: 'Bendy Straw', points: 15, color: '#fb7185' },
+            { id: 'clamshell', label: 'Takeout Box', points: 20, color: '#fde68a' }
+        ];
+
+        const gameState = {
+            running: false,
+            score: 0,
+            recycledCount: 0,
+            streak: 0,
+            maxStreak: 0,
+            lives: 5,
+            maxLives: 5,
+            spawnTimer: 0,
+            spawnInterval: 1.15,
+            elapsedTime: 0,
+            wavePhase: 0,
+            shakeTimer: 0
+        };
+
+        const player = {
+            x: width / 2,
+            y: height - 90,
+            width: 104,
+            height: 74,
+            speed: 680,
+            targetX: null,
+            stunTimer: 0,
+            catchBounce: 0
+        };
+
+        const keys = { left: false, right: false };
+        let fallingItems = [];
+        let particles = [];
+        let floatingTexts = [];
+        let clouds = [];
+        let botCompetitors = [];
+
+        function initBotCompetitors() {
+            botCompetitors = [
+                {
+                    name: 'AriaBot',
+                    skin: BIN_SKINS[3],
+                    x: width * 0.25,
+                    targetX: width * 0.25,
+                    score: 0,
+                    speed: 310,
+                    catchBounce: 0,
+                    reactionTimer: 0
+                },
+                {
+                    name: 'KaiDrift',
+                    skin: BIN_SKINS[2],
+                    x: width * 0.75,
+                    targetX: width * 0.75,
+                    score: 0,
+                    speed: 270,
+                    catchBounce: 0,
+                    reactionTimer: 0
+                }
+            ];
+        }
+
+        function initClouds() {
+            clouds = [];
+            const count = Math.max(4, Math.floor(width / 260));
+            for (let i = 0; i < count; i++) {
+                clouds.push({
+                    x: Math.random() * width,
+                    y: 45 + Math.random() * (height * 0.25),
+                    speed: 12 + Math.random() * 18,
+                    scale: 0.65 + Math.random() * 0.55
+                });
+            }
+        }
+
+        function spawnFallingItem() {
+            const roll = Math.random();
+            let category = 'plastic';
+            let subtype = PLASTIC_TYPES[Math.floor(Math.random() * PLASTIC_TYPES.length)];
+
+            if (roll < 0.11) {
+                category = 'bonus';
+                subtype = { id: 'leaf', label: 'Eco Leaf', points: 50, color: '#34d399' };
+            } else if (roll < 0.24 && gameState.elapsedTime > 4) {
+                category = 'hazard';
+                subtype = { id: 'battery', label: 'E-Waste', points: 0, color: '#f43f5e' };
+            }
+
+            const size = category === 'bonus' ? 38 : category === 'hazard' ? 36 : 34 + Math.random() * 10;
+            const margin = 44;
+            const x = margin + Math.random() * Math.max(40, width - margin * 2);
+            const difficultyMultiplier = 1 + Math.min(1.6, gameState.elapsedTime / 65);
+            const vy = (165 + Math.random() * 95) * difficultyMultiplier;
+
+            fallingItems.push({
+                x,
+                y: -40,
+                vy,
+                vx: (Math.random() - 0.5) * 35,
+                size,
+                rotation: Math.random() * Math.PI * 2,
+                vRot: (Math.random() - 0.5) * 3.2,
+                category,
+                subtype
+            });
+        }
+
+        function spawnParticles(x, y, color, count = 12) {
+            for (let i = 0; i < count; i++) {
+                const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+                const speed = 70 + Math.random() * 160;
+                particles.push({
+                    x,
+                    y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed - 40,
+                    radius: 3 + Math.random() * 4,
+                    color,
+                    alpha: 1,
+                    life: 0.45 + Math.random() * 0.25
+                });
+            }
+        }
+
+        function spawnFloatingText(x, y, text, color = '#065f46') {
+            floatingTexts.push({
+                x,
+                y,
+                text,
+                color,
+                alpha: 1,
+                vy: -55,
+                life: 0.85
+            });
+        }
+
+        function updateHUD() {
+            document.getElementById('hudScore').textContent = gameState.score.toLocaleString();
+            document.getElementById('hudHighScore').textContent = rangerProfile.highScore.toLocaleString();
+            document.getElementById('hudLivesText').textContent = `${gameState.lives}/${gameState.maxLives}`;
+
+            const pct = Math.max(0, Math.min(100, (gameState.lives / gameState.maxLives) * 100));
+            const healthBar = document.getElementById('oceanHealthBar');
+            healthBar.style.width = `${pct}%`;
+            if (pct > 50) {
+                healthBar.className = 'h-full rounded-full bg-gradient-to-r from-emerald-400 to-cyan-500 transition-all duration-300';
+            } else if (pct > 25) {
+                healthBar.className = 'h-full rounded-full bg-gradient-to-r from-amber-400 to-orange-500 transition-all duration-300';
+            } else {
+                healthBar.className = 'h-full rounded-full bg-gradient-to-r from-rose-500 to-red-600 transition-all duration-300';
+            }
+
+            const multiplier = Math.min(4, 1 + Math.floor(gameState.streak / 5));
+            const comboBadge = document.getElementById('comboBadge');
+            const hudCombo = document.getElementById('hudCombo');
+            if (multiplier > 1) {
+                comboBadge.classList.remove('hidden');
+                hudCombo.textContent = `x${multiplier}`;
+            } else {
+                comboBadge.classList.add('hidden');
+            }
+        }
+
+        function triggerComboPop() {
+            const badge = document.getElementById('comboBadge');
+            badge.classList.remove('combo-pop');
+            void badge.offsetWidth;
+            badge.classList.add('combo-pop');
+        }
+
+        function startGame() {
+            sfx.ensureContext();
+            gameState.running = true;
+            gameState.score = 0;
+            gameState.recycledCount = 0;
+            gameState.streak = 0;
+            gameState.maxStreak = 0;
+            gameState.lives = gameState.maxLives;
+            gameState.spawnTimer = 0.2;
+            gameState.spawnInterval = 1.1;
+            gameState.elapsedTime = 0;
+            gameState.shakeTimer = 0;
+
+            fallingItems = [];
+            particles = [];
+            floatingTexts = [];
+            initBotCompetitors();
+            player.x = width / 2;
+            player.targetX = null;
+            player.stunTimer = 0;
+            player.catchBounce = 0;
+
+            document.getElementById('startScreen').classList.add('hidden');
+            document.getElementById('gameOverScreen').classList.add('hidden');
+            document.getElementById('hud').classList.remove('hidden');
+            updateHUD();
+        }
+
+        async function endGame() {
+            gameState.running = false;
+            document.getElementById('hud').classList.add('hidden');
+
+            const isNewBest = gameState.score > rangerProfile.highScore;
+            if (isNewBest) {
+                rangerProfile.highScore = gameState.score;
+            }
+            rangerProfile.lifetimePlastic += gameState.recycledCount;
+
+            document.getElementById('finalScore').textContent = gameState.score.toLocaleString();
+            document.getElementById('finalRecycled').textContent = gameState.recycledCount.toLocaleString();
+            document.getElementById('finalStreak').textContent = gameState.maxStreak.toLocaleString();
+            document.getElementById('finalLifetimePlastic').textContent = rangerProfile.lifetimePlastic.toLocaleString();
+
+            const banner = document.getElementById('newHighScoreBanner');
+            if (isNewBest && gameState.score > 0) {
+                banner.classList.remove('hidden');
+            } else {
+                banner.classList.add('hidden');
+            }
+
+            const fact = ECO_FACTS[Math.floor(Math.random() * ECO_FACTS.length)];
+            document.getElementById('ecoFactText').textContent = fact;
+
+            document.getElementById('gameOverScreen').classList.remove('hidden');
+            refreshProfileUI();
+            await persistRangerProfile();
+            renderLeaderboard();
+        }
+
+        function update(dt) {
+            gameState.wavePhase += dt * 2.2;
+
+            // Animate background clouds even on menu
+            clouds.forEach(c => {
+                c.x += c.speed * dt;
+                if (c.x > width + 140) c.x = -140;
+            });
+
+            if (!gameState.running) return;
+
+            gameState.elapsedTime += dt;
+            if (gameState.shakeTimer > 0) gameState.shakeTimer = Math.max(0, gameState.shakeTimer - dt);
+            if (player.catchBounce > 0) player.catchBounce = Math.max(0, player.catchBounce - dt * 4);
+
+            // Spawn timer
+            gameState.spawnInterval = Math.max(0.36, 1.12 - gameState.elapsedTime * 0.011);
+            gameState.spawnTimer -= dt;
+            if (gameState.spawnTimer <= 0) {
+                spawnFallingItem();
+                gameState.spawnTimer = gameState.spawnInterval;
+            }
+
+            // Player movement
+            if (player.stunTimer > 0) {
+                player.stunTimer = Math.max(0, player.stunTimer - dt);
+            } else {
+                if (keys.left) {
+                    player.targetX = null;
+                    player.x -= player.speed * dt;
+                }
+                if (keys.right) {
+                    player.targetX = null;
+                    player.x += player.speed * dt;
+                }
+                if (player.targetX !== null) {
+                    const diff = player.targetX - player.x;
+                    player.x += diff * Math.min(1, dt * 18);
+                }
+            }
+
+            const halfW = player.width / 2;
+            player.x = Math.max(halfW + 10, Math.min(width - halfW - 10, player.x));
+
+            // Update Bot Competitors AI
+            const botW = player.width * 0.82;
+            const botHalfW = botW / 2;
+            botCompetitors.forEach((bot) => {
+                if (bot.catchBounce > 0) bot.catchBounce = Math.max(0, bot.catchBounce - dt * 4);
+                bot.reactionTimer -= dt;
+                if (bot.reactionTimer <= 0) {
+                    bot.reactionTimer = 0.22 + Math.random() * 0.18;
+                    let bestItem = null;
+                    let bestScore = -Infinity;
+                    for (const item of fallingItems) {
+                        if (item.category === 'hazard') continue;
+                        const dist = Math.abs(item.x - bot.x);
+                        const priority = (item.category === 'bonus' ? 140 : 80) + item.y * 0.35 - dist * 0.45;
+                        if (priority > bestScore) {
+                            bestScore = priority;
+                            bestItem = item;
+                        }
+                    }
+                    if (bestItem) {
+                        bot.targetX = bestItem.x + (Math.random() - 0.5) * 24;
+                    }
+                }
+                const diff = bot.targetX - bot.x;
+                if (Math.abs(diff) > 4) {
+                    bot.x += Math.sign(diff) * Math.min(Math.abs(diff), bot.speed * dt);
+                }
+                bot.x = Math.max(botHalfW + 12, Math.min(width - botHalfW - 12, bot.x));
+            });
+
+            const waterLineY = height - Math.max(46, height * 0.07);
+            const catchTop = player.y - player.height * 0.45;
+            const catchBottom = player.y + player.height * 0.35;
+
+            // Update falling items
+            for (let i = fallingItems.length - 1; i >= 0; i--) {
+                const item = fallingItems[i];
+                item.y += item.vy * dt;
+                item.x += item.vx * dt;
+                item.rotation += item.vRot * dt;
+
+                if (item.x < 28 || item.x > width - 28) {
+                    item.vx *= -1;
+                }
+
+                // Check player catch collision
+                const withinX = Math.abs(item.x - player.x) < (halfW + item.size * 0.35);
+                const withinY = item.y + item.size * 0.3 >= catchTop && item.y - item.size * 0.3 <= catchBottom;
+
+                if (withinX && withinY) {
+                    if (item.category === 'plastic') {
+                        gameState.streak += 1;
+                        gameState.maxStreak = Math.max(gameState.maxStreak, gameState.streak);
+                        gameState.recycledCount += 1;
+                        const mult = Math.min(4, 1 + Math.floor(gameState.streak / 5));
+                        const pts = item.subtype.points * mult;
+                        gameState.score += pts;
+                        player.catchBounce = 1;
+                        sfx.playCatch(gameState.streak);
+                        spawnParticles(item.x, catchTop, item.subtype.color, 12);
+                        spawnFloatingText(item.x, catchTop - 10, `+${pts}`, '#047857');
+                        if (gameState.streak > 0 && gameState.streak % 5 === 0) {
+                            triggerComboPop();
+                        }
+                    } else if (item.category === 'bonus') {
+                        gameState.score += item.subtype.points;
+                        gameState.lives = Math.min(gameState.maxLives, gameState.lives + 1);
+                        player.catchBounce = 1;
+                        sfx.playBonus();
+                        spawnParticles(item.x, catchTop, '#34d399', 18);
+                        spawnFloatingText(item.x, catchTop - 12, '+50 & +1 HP!', '#d97706');
+                    } else if (item.category === 'hazard') {
+                        gameState.streak = 0;
+                        player.stunTimer = 0.85;
+                        gameState.shakeTimer = 0.25;
+                        sfx.playStun();
+                        spawnParticles(item.x, catchTop, '#f43f5e', 16);
+                        spawnFloatingText(item.x, catchTop - 12, 'STUNNED!', '#e11d48');
+                    }
+
+                    fallingItems.splice(i, 1);
+                    updateHUD();
+                    continue;
+                }
+
+                // Check Bot Competitor catches (bots help clean plastics & score points!)
+                let caughtByBot = false;
+                if (item.category !== 'hazard') {
+                    for (const bot of botCompetitors) {
+                        const botWithinX = Math.abs(item.x - bot.x) < (botHalfW + item.size * 0.28);
+                        if (botWithinX && withinY) {
+                            bot.score += item.subtype.points;
+                            bot.catchBounce = 1;
+                            spawnParticles(item.x, catchTop, bot.skin.accent, 7);
+                            spawnFloatingText(item.x, catchTop - 8, `${bot.name} +${item.subtype.points}`, '#0369a1');
+                            caughtByBot = true;
+                            break;
+                        }
+                    }
+                }
+                if (caughtByBot) {
+                    fallingItems.splice(i, 1);
+                    continue;
+                }
+
+                // Check ocean pollution splash
+                if (item.y > waterLineY) {
+                    if (item.category === 'plastic') {
+                        gameState.lives -= 1;
+                        gameState.streak = 0;
+                        gameState.shakeTimer = 0.2;
+                        sfx.playSplash();
+                        spawnParticles(item.x, waterLineY, '#e0f2fe', 14);
+                        spawnFloatingText(item.x, waterLineY - 16, '-1 Purity', '#be123c');
+                        updateHUD();
+                        if (gameState.lives <= 0) {
+                            fallingItems.splice(i, 1);
+                            endGame();
+                            return;
+                        }
+                    } else {
+                        spawnParticles(item.x, waterLineY, '#bae6fd', 8);
+                    }
+                    fallingItems.splice(i, 1);
+                }
+            }
+
+            // Update particles
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+                p.vy += 320 * dt;
+                p.life -= dt;
+                p.alpha = Math.max(0, p.life / 0.6);
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+
+            // Update floating texts
+            for (let i = floatingTexts.length - 1; i >= 0; i--) {
+                const ft = floatingTexts[i];
+                ft.y += ft.vy * dt;
+                ft.life -= dt;
+                ft.alpha = Math.max(0, ft.life / 0.85);
+                if (ft.life <= 0) floatingTexts.splice(i, 1);
+            }
+        }
+
+        function drawCloud(c) {
+            ctx.save();
+            ctx.translate(c.x, c.y);
+            ctx.scale(c.scale, c.scale);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+            ctx.beginPath();
+            ctx.arc(0, 0, 28, 0, Math.PI * 2);
+            ctx.arc(26, -8, 34, 0, Math.PI * 2);
+            ctx.arc(58, 0, 26, 0, Math.PI * 2);
+            ctx.arc(28, 12, 28, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+
+        function drawFallingItem(item) {
+            ctx.save();
+            ctx.translate(item.x, item.y);
+            ctx.rotate(item.rotation);
+
+            // Soft glow halo behind item for clear contrast
+            ctx.fillStyle = item.category === 'hazard'
+                ? 'rgba(244, 63, 94, 0.24)'
+                : item.category === 'bonus'
+                    ? 'rgba(52, 211, 153, 0.28)'
+                    : 'rgba(255, 255, 255, 0.45)';
+            ctx.beginPath();
+            ctx.arc(0, 0, item.size * 0.58, 0, Math.PI * 2);
+            ctx.fill();
+
+            const emojiMap = {
+                bottle: '🧴',
+                bag: '🛍️',
+                cup: '🥤',
+                straw: '🥢',
+                clamshell: '🥡',
+                leaf: '🌿',
+                battery: '🔋'
+            };
+
+            ctx.font = `${Math.round(item.size)}px Fredoka, sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(emojiMap[item.subtype.id] || '🧴', 0, 2);
+            ctx.restore();
+        }
+
+        function drawBotBins() {
+            botCompetitors.forEach((bot) => {
+                const skin = bot.skin;
+                const bounceScale = 1 + Math.sin(bot.catchBounce * Math.PI) * 0.1;
+                const w = player.width * 0.8 * bounceScale;
+                const h = player.height * 0.8 * (2 - bounceScale);
+
+                ctx.save();
+                ctx.translate(bot.x, player.y + 6);
+                ctx.globalAlpha = 0.72;
+
+                const grad = ctx.createLinearGradient(0, -h / 2, 0, h / 2);
+                grad.addColorStop(0, skin.bodyTop);
+                grad.addColorStop(1, skin.bodyBot);
+
+                ctx.fillStyle = grad;
+                ctx.strokeStyle = skin.rim;
+                ctx.lineWidth = 2.5;
+
+                ctx.beginPath();
+                ctx.moveTo(-w * 0.48, -h * 0.45);
+                ctx.lineTo(w * 0.48, -h * 0.45);
+                ctx.lineTo(w * 0.38, h * 0.48);
+                ctx.lineTo(-w * 0.38, h * 0.48);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.fillStyle = skin.rim;
+                ctx.beginPath();
+                ctx.roundRect(-w * 0.53, -h * 0.54, w * 1.06, h * 0.16, 6);
+                ctx.fill();
+
+                ctx.font = `${Math.round(h * 0.4)}px Fredoka, sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(skin.icon, 0, h * 0.06);
+
+                // Bot Name & Score Tag above bot bin
+                ctx.globalAlpha = 0.92;
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.75)';
+                ctx.beginPath();
+                ctx.roundRect(-44, -h * 0.54 - 22, 88, 17, 8);
+                ctx.fill();
+                ctx.fillStyle = '#f8fafc';
+                ctx.font = 'bold 10px Plus Jakarta Sans, sans-serif';
+                ctx.fillText(`${bot.name}: ${bot.score}`, 0, -h * 0.54 - 13);
+
+                ctx.restore();
+            });
+        }
+
+        function drawPlayerBin() {
+            const skin = getActiveSkin();
+            const bounceScale = 1 + Math.sin(player.catchBounce * Math.PI) * 0.12;
+            const w = player.width * bounceScale;
+            const h = player.height * (2 - bounceScale);
+
+            ctx.save();
+            ctx.translate(player.x, player.y);
+
+            if (player.stunTimer > 0) {
+                ctx.translate(Math.sin(performance.now() * 0.06) * 6, 0);
+                ctx.globalAlpha = 0.78;
+            }
+
+            // Bin body trapezoid
+            const grad = ctx.createLinearGradient(0, -h / 2, 0, h / 2);
+            grad.addColorStop(0, skin.bodyTop);
+            grad.addColorStop(1, skin.bodyBot);
+
+            ctx.fillStyle = grad;
+            ctx.strokeStyle = skin.rim;
+            ctx.lineWidth = 3.5;
+
+            ctx.beginPath();
+            ctx.moveTo(-w * 0.48, -h * 0.45);
+            ctx.lineTo(w * 0.48, -h * 0.45);
+            ctx.lineTo(w * 0.38, h * 0.48);
+            ctx.lineTo(-w * 0.38, h * 0.48);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // Top catch rim
+            ctx.fillStyle = skin.rim;
+            ctx.beginPath();
+            ctx.roundRect(-w * 0.53, -h * 0.54, w * 1.06, h * 0.16, 8);
+            ctx.fill();
+
+            // Center skin emblem
+            ctx.font = `${Math.round(h * 0.44)}px Fredoka, sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(skin.icon, 0, h * 0.06);
+
+            ctx.restore();
+        }
+
+        function drawOcean() {
+            const purityRatio = Math.max(0, gameState.lives / gameState.maxLives);
+            const waterTop = height - Math.max(46, height * 0.07);
+
+            // Back wave
+            ctx.save();
+            ctx.fillStyle = purityRatio > 0.4 ? 'rgba(14, 165, 233, 0.65)' : 'rgba(100, 116, 139, 0.72)';
+            ctx.beginPath();
+            ctx.moveTo(0, height);
+            for (let x = 0; x <= width + 40; x += 40) {
+                const waveY = waterTop - 8 + Math.sin(x * 0.015 + gameState.wavePhase) * 7;
+                ctx.lineTo(x, waveY);
+            }
+            ctx.lineTo(width, height);
+            ctx.closePath();
+            ctx.fill();
+
+            // Front wave
+            ctx.fillStyle = purityRatio > 0.4 ? 'rgba(2, 132, 199, 0.88)' : 'rgba(71, 85, 105, 0.9)';
+            ctx.beginPath();
+            ctx.moveTo(0, height);
+            for (let x = 0; x <= width + 40; x += 40) {
+                const waveY = waterTop + 4 + Math.cos(x * 0.018 - gameState.wavePhase * 1.2) * 6;
+                ctx.lineTo(x, waveY);
+            }
+            ctx.lineTo(width, height);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+        }
+
+        function render() {
+            ctx.save();
+            if (gameState.shakeTimer > 0) {
+                ctx.translate((Math.random() - 0.5) * 10, (Math.random() - 0.5) * 10);
+            }
+
+            // Sky gradient
+            const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
+            skyGrad.addColorStop(0, '#38bdf8');
+            skyGrad.addColorStop(0.55, '#bae6fd');
+            skyGrad.addColorStop(1, '#e0f2fe');
+            ctx.fillStyle = skyGrad;
+            ctx.fillRect(0, 0, width, height);
+
+            // Sun glow
+            ctx.fillStyle = 'rgba(254, 240, 138, 0.45)';
+            ctx.beginPath();
+            ctx.arc(width * 0.85, height * 0.16, 56, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Clouds
+            clouds.forEach(drawCloud);
+
+            // Falling plastics & items
+            fallingItems.forEach(drawFallingItem);
+
+            // Ocean waves
+            drawOcean();
+
+            // Bot rival bins (behind player)
+            if (gameState.running) {
+                drawBotBins();
+            }
+
+            // Player recycling bin
+            drawPlayerBin();
+
+            // Particles
+            particles.forEach(p => {
+                ctx.save();
+                ctx.globalAlpha = p.alpha;
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            });
+
+            // Floating score popups
+            floatingTexts.forEach(ft => {
+                ctx.save();
+                ctx.globalAlpha = ft.alpha;
+                ctx.fillStyle = ft.color;
+                ctx.font = 'bold 18px Fredoka, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(ft.text, ft.x, ft.y);
+                ctx.restore();
+            });
+
+            ctx.restore();
+        }
+
+        let lastTimestamp = 0;
+        function gameLoop(timestamp) {
+            if (!lastTimestamp) lastTimestamp = timestamp;
+            const dt = Math.min(0.05, (timestamp - lastTimestamp) / 1000);
+            lastTimestamp = timestamp;
+
+            update(dt);
+            render();
+            requestAnimationFrame(gameLoop);
+        }
+
+        // =========================================================================
+        // 6. INPUT HANDLERS & UI WIRING
+        // =========================================================================
+        window.addEventListener('resize', resizeCanvas);
+
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = true;
+            if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = true;
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = false;
+            if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = false;
+        });
+
+        canvas.addEventListener('mousemove', (e) => {
+            if (gameState.running) player.targetX = e.clientX;
+        });
+
+        canvas.addEventListener('touchstart', (e) => {
+            if (gameState.running && e.touches.length > 0) {
+                player.targetX = e.touches[0].clientX;
+            }
+        }, { passive: true });
+
+        canvas.addEventListener('touchmove', (e) => {
+            if (gameState.running && e.touches.length > 0) {
+                player.targetX = e.touches[0].clientX;
+            }
+        }, { passive: true });
+
+        // Start & Restart Buttons
+        document.getElementById('startBtn')?.addEventListener('click', startGame);
+        document.getElementById('restartBtn')?.addEventListener('click', startGame);
+
+        // Mute Toggle
+        document.getElementById('muteBtn')?.addEventListener('click', () => {
+            sfx.muted = !sfx.muted;
+            document.getElementById('iconSoundOn')?.classList.toggle('hidden', sfx.muted);
+            document.getElementById('iconSoundOff')?.classList.toggle('hidden', !sfx.muted);
+        });
+
+        // Google Sign-In Buttons
+        document.getElementById('startGoogleSignInBtn')?.addEventListener('click', triggerGoogleSignIn);
+        document.getElementById('hudGoogleSignInBtn')?.addEventListener('click', triggerGoogleSignIn);
+        document.getElementById('hudSignOutBtn')?.addEventListener('click', handleSignOut);
+
+        document.getElementById('profileModalGoogleBtn')?.addEventListener('click', () => {
+            if (rangerProfile.isGoogleUser) {
+                handleSignOut();
+            } else {
+                triggerGoogleSignIn();
+            }
+        });
+
+        // Sandbox Local Google Sign-In Modal Actions
+        document.getElementById('closeLocalGoogleModalBtn')?.addEventListener('click', () => {
+            document.getElementById('localGoogleSignInModal')?.classList.add('hidden');
+        });
+
+        document.getElementById('confirmLocalGoogleSignInBtn')?.addEventListener('click', async () => {
+            const nameVal = document.getElementById('localGoogleNameInput').value.trim() || 'Eco Ranger';
+            const emailVal = document.getElementById('localGoogleEmailInput').value.trim() || 'ranger@gmail.com';
+            const generatedUid = 'google_' + emailVal.toLowerCase().replace(/[^a-z0-9]/g, '_');
+
+            rangerProfile.isGoogleUser = true;
+            rangerProfile.uid = generatedUid;
+            rangerProfile.nickname = nameVal;
+            rangerProfile.email = emailVal;
+
+            writeCookie(LOCAL_AUTH_KEY, JSON.stringify({
+                isGoogleUser: true,
+                uid: rangerProfile.uid,
+                email: rangerProfile.email,
+                nickname: rangerProfile.nickname
+            }), 180);
+
+            document.getElementById('localGoogleSignInModal')?.classList.add('hidden');
+            refreshProfileUI();
+            await persistRangerProfile();
+            openProfileModal();
+            showToast(`Signed in as ${rangerProfile.nickname}`);
+        });
+
+        // Profile Modal Actions
+        document.getElementById('startProfileActionBtn')?.addEventListener('click', openProfileModal);
+        document.getElementById('hudEditProfileBtn')?.addEventListener('click', openProfileModal);
+        document.getElementById('closeProfileModalBtn')?.addEventListener('click', () => {
+            document.getElementById('profileModal')?.classList.add('hidden');
+        });
+
+        document.getElementById('pledgeSelect')?.addEventListener('change', (e) => {
+            const customInput = document.getElementById('customPledgeInput');
+            if (e.target.value === 'custom') {
+                customInput.classList.remove('hidden');
+                customInput.focus();
+            } else {
+                customInput.classList.add('hidden');
+            }
+        });
+
+        document.getElementById('saveProfileBtn')?.addEventListener('click', async () => {
+            const nick = document.getElementById('nicknameInput').value.trim();
+            if (nick) rangerProfile.nickname = nick;
+
+            const bioVal = document.getElementById('bioInput').value.trim();
+            rangerProfile.bio = bioVal || 'Protecting marine life one bottle at a time!';
+
+            const selectedSkin = document.getElementById('binSkinGrid')?.dataset.selectedSkin;
+            if (selectedSkin) rangerProfile.skinId = selectedSkin;
+
+            const pledgeSelect = document.getElementById('pledgeSelect');
+            if (pledgeSelect.value === 'custom') {
+                const customVal = document.getElementById('customPledgeInput').value.trim();
+                if (customVal) rangerProfile.pledge = customVal;
+            } else {
+                rangerProfile.pledge = pledgeSelect.value;
+            }
+
+            document.getElementById('profileModal')?.classList.add('hidden');
+            refreshProfileUI();
+            await persistRangerProfile();
+            renderLeaderboard();
+            showToast('Ranger profile saved!');
+        });
+
+        // Leaderboard Modal Actions
+        const openLeaderboard = () => {
+            renderLeaderboard();
+            document.getElementById('leaderboardModal')?.classList.remove('hidden');
+        };
+        document.getElementById('startLeaderboardBtn')?.addEventListener('click', openLeaderboard);
+        document.getElementById('hudLeaderboardBtn')?.addEventListener('click', openLeaderboard);
+        document.getElementById('gameOverLeaderboardBtn')?.addEventListener('click', openLeaderboard);
+        document.getElementById('closeLeaderboardBtn')?.addEventListener('click', () => {
+            document.getElementById('leaderboardModal')?.classList.add('hidden');
+        });
+        document.getElementById('closeLeaderboardFooterBtn')?.addEventListener('click', () => {
+            document.getElementById('leaderboardModal')?.classList.add('hidden');
+        });
+
+        // Cookie Preferences Modal Actions (no unsolicited popup banner)
+        document.getElementById('reopenCookieSettingsBtn')?.addEventListener('click', () => {
+            document.getElementById('cookieModal')?.classList.remove('hidden');
+        });
+        document.getElementById('closeCookieModalBtn')?.addEventListener('click', () => {
+            document.getElementById('cookieModal')?.classList.add('hidden');
+        });
+        document.getElementById('modalAcceptAllCookiesBtn')?.addEventListener('click', () => saveCookieConsent(true, true));
+        document.getElementById('saveCookiePrefsBtn')?.addEventListener('click', () => {
+            const prefs = document.getElementById('togglePrefCookies')?.checked ?? true;
+            const stats = document.getElementById('toggleStatsCookies')?.checked ?? true;
+            saveCookieConsent(prefs, stats);
+        });
+
+        // =========================================================================
+        // 7. ECO-QUIZ SYSTEM
+        // =========================================================================
+        const ECO_QUIZ_QUESTIONS = [
+            {
+                q: "Roughly how long can a single-use plastic water bottle take to decompose in the ocean?",
+                options: ["10 years", "50 years", "Up to 450 years", "2 years"],
+                answer: 2,
+                fact: "Plastic bottles take up to 450 years to break down, turning into tiny microplastics."
+            },
+            {
+                q: "What percentage of all plastic ever produced has actually been recycled?",
+                options: ["About 9%", "About 45%", "About 70%", "Over 90%"],
+                answer: 0,
+                fact: "Only around 9% of plastic waste has been recycled globally—reducing single-use plastic is key!"
+            },
+            {
+                q: "Which everyday swap prevents the most single-use plastic waste over a year?",
+                options: ["Using paper napkins", "Carrying a reusable water bottle & tote bag", "Buying smaller plastic bottles", "Rinsing plastic straws"],
+                answer: 1,
+                fact: "A single reusable bottle and shopping bag can replace hundreds of disposable items every year."
+            },
+            {
+                q: "Why are microplastics especially harmful to ocean ecosystems?",
+                options: ["They make waves taller", "Marine animals mistake them for food", "They freeze seawater", "They turn sand green"],
+                answer: 1,
+                fact: "Fish, sea turtles, and seabirds often ingest microplastics, introducing toxins into the food chain."
+            },
+            {
+                q: "What happens when e-waste batteries enter waterways instead of special recycling?",
+                options: ["They dissolve safely", "They leak heavy metals and toxic chemicals", "They recharge coral reefs", "Nothing happens"],
+                answer: 1,
+                fact: "Batteries contain lead, lithium, and acids that contaminate water—always drop them at e-waste bins!"
+            }
+        ];
+
+        let quizIndex = 0;
+        let quizCorrectCount = 0;
+        let quizAnsweredCurrent = false;
+
+        function startEcoQuiz() {
+            quizIndex = 0;
+            quizCorrectCount = 0;
+            document.getElementById('quizQuestionContainer').classList.remove('hidden');
+            document.getElementById('quizSummaryContainer').classList.add('hidden');
+            renderQuizQuestion();
+            document.getElementById('quizModal').classList.remove('hidden');
+        }
+
+        function renderQuizQuestion() {
+            quizAnsweredCurrent = false;
+            const item = ECO_QUIZ_QUESTIONS[quizIndex];
+            document.getElementById('quizProgressLabel').textContent = `Question ${quizIndex + 1} of ${ECO_QUIZ_QUESTIONS.length}`;
+            document.getElementById('quizQuestionText').textContent = item.q;
+
+            const feedbackBox = document.getElementById('quizFeedbackBox');
+            feedbackBox.classList.add('hidden');
+            const nextBtn = document.getElementById('nextQuizQuestionBtn');
+            nextBtn.classList.add('hidden');
+
+            const list = document.getElementById('quizOptionsList');
+            list.innerHTML = '';
+            item.options.forEach((opt, idx) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'w-full text-left p-3 rounded-2xl bg-white hover:bg-sky-50 border-2 border-slate-200 text-xs sm:text-sm font-bold text-slate-800 transition cursor-pointer';
+                btn.textContent = opt;
+                btn.addEventListener('click', () => handleQuizOptionSelect(idx, btn));
+                list.appendChild(btn);
+            });
+        }
+
+        function handleQuizOptionSelect(selectedIdx, clickedBtn) {
+            if (quizAnsweredCurrent) return;
+            quizAnsweredCurrent = true;
+
+            const item = ECO_QUIZ_QUESTIONS[quizIndex];
+            const buttons = document.getElementById('quizOptionsList').querySelectorAll('button');
+            const isCorrect = selectedIdx === item.answer;
+
+            buttons.forEach((b, idx) => {
+                b.disabled = true;
+                if (idx === item.answer) {
+                    b.className = 'w-full text-left p-3 rounded-2xl bg-emerald-100 border-2 border-emerald-500 text-xs sm:text-sm font-extrabold text-emerald-950';
+                } else if (idx === selectedIdx && !isCorrect) {
+                    b.className = 'w-full text-left p-3 rounded-2xl bg-rose-100 border-2 border-rose-400 text-xs sm:text-sm font-bold text-rose-900';
+                }
+            });
+
+            const feedbackBox = document.getElementById('quizFeedbackBox');
+            feedbackBox.classList.remove('hidden');
+            if (isCorrect) {
+                quizCorrectCount += 1;
+                sfx.playCatch(quizCorrectCount + 2);
+                feedbackBox.className = 'p-3 rounded-2xl text-xs font-semibold mb-4 bg-emerald-50 border border-emerald-200 text-emerald-900';
+                feedbackBox.textContent = `✅ Correct! ${item.fact}`;
+            } else {
+                sfx.playSplash();
+                feedbackBox.className = 'p-3 rounded-2xl text-xs font-semibold mb-4 bg-amber-50 border border-amber-200 text-amber-950';
+                feedbackBox.textContent = `💡 Good try! ${item.fact}`;
+            }
+
+            const nextBtn = document.getElementById('nextQuizQuestionBtn');
+            nextBtn.textContent = quizIndex < ECO_QUIZ_QUESTIONS.length - 1 ? 'Next Question' : 'See Quiz Results';
+            nextBtn.classList.remove('hidden');
+        }
+
+        document.getElementById('nextQuizQuestionBtn')?.addEventListener('click', async () => {
+            quizIndex += 1;
+            if (quizIndex < ECO_QUIZ_QUESTIONS.length) {
+                renderQuizQuestion();
+            } else {
+                const bonusPts = quizCorrectCount * 50;
+                document.getElementById('quizQuestionContainer').classList.add('hidden');
+                document.getElementById('quizSummaryContainer').classList.remove('hidden');
+                document.getElementById('quizFinalScoreText').textContent =
+                    `You got ${quizCorrectCount}/${ECO_QUIZ_QUESTIONS.length} right (+${bonusPts} Bonus Pts!)`;
+
+                if (bonusPts > 0) {
+                    sfx.playBonus();
+                    rangerProfile.highScore += bonusPts;
+                    refreshProfileUI();
+                    await persistRangerProfile();
+                    renderLeaderboard();
+                }
+            }
+        });
+
+        document.getElementById('startQuizBtn')?.addEventListener('click', startEcoQuiz);
+        document.getElementById('closeQuizModalBtn')?.addEventListener('click', () => {
+            document.getElementById('quizModal')?.classList.add('hidden');
+        });
+        document.getElementById('finishQuizBtn')?.addEventListener('click', () => {
+            document.getElementById('quizModal')?.classList.add('hidden');
+        });
+
+        // =========================================================================
+        // 8. BOOTSTRAP APPLICATION ON WINDOW LOAD
+        // =========================================================================
+        window.addEventListener('load', () => {
+            resizeCanvas();
+            initClouds();
+            loadCookieConsent();
+            loadLocalProfileFromCookies();
+            refreshProfileUI();
+            initCloudServices();
+            requestAnimationFrame(gameLoop);
+        });
+    </script>
+</body>
+</html>
